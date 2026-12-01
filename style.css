@@ -50,3 +50,12 @@
 
 /* V8: bottom navigation and patent shop */
 .main{padding-bottom:calc(105px + env(safe-area-inset-bottom,0px))}.tabs{position:fixed;bottom:0;left:0;right:0;z-index:9;margin:0;padding:5px max(12px,calc((100vw - 1120px)/2)) calc(5px + env(safe-area-inset-bottom,0px));background:#101d35;border-top:1px solid #344965;border-bottom:0;box-shadow:0 -8px 26px #0006;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;overflow:visible}.tabs .tab{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:23px;padding:7px 2px;border:0;border-top:3px solid transparent;border-radius:8px;white-space:normal;min-width:0}.tabs .tab span{font-size:12px}.tabs .tab.active{background:#263752;border-top-color:#ffc65a}.stats-link{background:#17263c;color:#aebfda;border:1px solid #32435b;border-radius:8px;padding:9px 16px}.toast{bottom:calc(90px + env(safe-area-inset-bottom,0px))}.patent-tech{border-color:#745d38}.tech-owned{border-color:#38765e}.tech-owned button{background:#1e634e;color:#b6f6d7;opacity:1}.patent-tech .catalog-info h3{font-size:18px}.patent-tech .catalog-info small{color:#f5d492}@media(max-width:390px){.tabs .tab span{font-size:11px}.patent-tech .catalog-info h3{font-size:15px}}
+
+/* V10: four equal navigation cells, settings in the header */
+.tabs{grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:1fr;gap:3px;padding-left:max(4px,calc((100vw - 1120px)/2));padding-right:max(4px,calc((100vw - 1120px)/2));overflow:hidden}
+.tabs .tab{width:100%;min-width:0;margin:0;padding:7px 0;white-space:nowrap;line-height:1.15;gap:4px}
+.tabs .tab span{display:block;max-width:100%;font-size:clamp(10px,2.8vw,13px);white-space:nowrap}
+.settings-button{flex:0 0 36px;width:36px;height:36px;display:grid;place-items:center;padding:0;border:1px solid #45638b;border-radius:10px;background:#17263c;color:#ffcc64;font-size:23px;line-height:1}
+.settings-button.active{background:#ffcc64;color:#14203a}
+.settings-subheading{font:800 19px 'Outfit',sans-serif;margin:20px 0 12px}
+@media(max-width:600px){.topbar .brand{min-width:0;gap:6px}.topbar .brand strong{font-size:12px;line-height:1.15}.topbar .brand-mark{flex-shrink:0}.sticky-balance{flex:1}.sticky-balance small{font-size:10px}.settings-button{flex-basis:32px;width:32px;height:32px;font-size:20px}}
