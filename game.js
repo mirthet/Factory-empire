@@ -3,7 +3,7 @@
 // Factory Empire — standalone browser idle game, without a server.
 const STORAGE_KEY = 'factory-empire-save-v1';
 const OFFLINE_CAP_SECONDS = 8 * 60 * 60;
-const PATENT_EUROS = 100_000_000; // base earnings threshold for patents
+const PATENT_EUROS = 30_000_000; // base earnings threshold for patents
 const MACHINE_TYPES = [
   { name:'Werkbank', icon:'🔨', revenue:2, duration:2, cost:10, managerCost:90, managerName:'Sam de Smid' },
   { name:'Boormachine', icon:'🛠️', revenue:16, duration:4, cost:120, managerCost:750, managerName:'Bo de Bouwer' },
@@ -30,7 +30,7 @@ const MAX_GLOBAL_UPGRADES = 16;
 const UPGRADE_CATALOG = (() => {
   const items=[];
   for(let round=0;round<20;round++){
-    const scale=100**round;
+    const scale=75**round;
     for(let i=0;i<MACHINE_TYPES.length;i++){
       const d=MACHINE_TYPES[i];
       const step=round===0?2:PROFIT_STEPS[(round*3+i)%PROFIT_STEPS.length];
@@ -40,10 +40,10 @@ const UPGRADE_CATALOG = (() => {
     items.push({id:`all-profit-${round}`,i:null,type:'profit',round,step:round%10===9?10:round%5===4?4:2,cost:Math.ceil(5000*scale)});
     items.push({id:`all-speed-${round}`,i:null,type:'speed',round,step:GLOBAL_SPEED_STEPS[round%GLOBAL_SPEED_STEPS.length],cost:Math.ceil(12000*scale)});
   }
-  items.forEach(u=>u.cost*=50);
+  items.forEach(u=>u.cost*=25);
   items.sort((a,b)=>a.cost-b.cost);
   for(let i=0;i<items.length;i++){
-    if(i && items[i].cost<items[i-1].cost*1.30)items[i].cost=Math.ceil(items[i-1].cost*1.30);
+    if(i && items[i].cost<items[i-1].cost*1.26)items[i].cost=Math.ceil(items[i-1].cost*1.26);
     items[i].number=i+1;
   }
   return items;
@@ -72,7 +72,7 @@ function profitFactor(i){
 function duration(i){
   let f=1;
   for(let n=0;n<game.machines[i].speedUpgrades;n++)f*=SPEED_STEPS[n%SPEED_STEPS.length];
-  return Math.max(.25,MACHINE_TYPES[i].duration*1.5*f*catalogFactor(i,'speed')*globalFactor('speed')*patentTechFactor('speed'));
+  return Math.max(.25,MACHINE_TYPES[i].duration*1.3*f*catalogFactor(i,'speed')*globalFactor('speed')*patentTechFactor('speed'));
 }
 function useful(u){return u.type!=='speed'||(u.i===null?MACHINE_TYPES.some((_,i)=>duration(i)>.2500001):duration(u.i)>.2500001);}
 function canBuyUpgrade(u){return !isBought(u)&&useful(u)&&(u.i===null||game.machines[u.i].level>0)&&game.balance>=u.cost;}
@@ -116,10 +116,10 @@ for(let r=0;r<EXTRA_PATENT_ROUNDS;r++){
   );
 }
 // Reprice all technologies without changing their saved IDs.
-PATENT_SHOP.forEach((u,i)=>u.cost=Math.ceil(u.cost*100*1.22**i));
-const PATENT_VALUE_CATALOG=Array.from({length:100},(_,i)=>({id:`value-${i}`,icon:'📈',name:`Patentwaarde ${i+1}`,description:`+1 procentpunt per patent (naar ${i+3}%)`,cost:Math.ceil(50000*8**i),valueLevel:i}));
+PATENT_SHOP.forEach((u,i)=>u.cost=Math.ceil(u.cost*40*1.19**i));
+const PATENT_VALUE_CATALOG=Array.from({length:100},(_,i)=>({id:`value-${i}`,icon:'📈',name:`Patentwaarde ${i+1}`,description:`+1 procentpunt per patent (naar ${i+3}%)`,cost:Math.ceil(20000*7**i),valueLevel:i}));
 const ALL_PATENT_UPGRADES=[...PATENT_SHOP,...PATENT_VALUE_CATALOG].sort((a,b)=>a.cost-b.cost);
-for(let i=1;i<ALL_PATENT_UPGRADES.length;i++)ALL_PATENT_UPGRADES[i].cost=Math.max(ALL_PATENT_UPGRADES[i].cost,Math.ceil(ALL_PATENT_UPGRADES[i-1].cost*1.40));
+for(let i=1;i<ALL_PATENT_UPGRADES.length;i++)ALL_PATENT_UPGRADES[i].cost=Math.max(ALL_PATENT_UPGRADES[i].cost,Math.ceil(ALL_PATENT_UPGRADES[i-1].cost*1.34));
 function patentTechFactor(type){return PATENT_SHOP.reduce((f,u)=>f*(game.patentTech.includes(u.id)?(u[type]??1):1),1);}
 function patentTechSum(type){return PATENT_SHOP.reduce((s,u)=>s+(game.patentTech.includes(u.id)?(u[type]??0):0),0);}
 function offlineCap(){return OFFLINE_CAP_SECONDS+patentTechSum('offline')*3600;}
@@ -205,9 +205,9 @@ let hiddenSince=null;
 function multiplier(level) { return 2**MILESTONES.filter(n=>level>=n).length; }
 function patentPercentage(){return 2+game.patentValueUpgrades;}
 function patentMultiplier(){return 1+game.patentsTotal*patentPercentage()/100;}
-function pendingPatents(){return Math.floor(Math.sqrt(game.runEarned/PATENT_EUROS));}
+function pendingPatents(){return Math.floor(Math.pow(game.runEarned/PATENT_EUROS,0.65));}
 function payout(i){const m=game.machines[i],d=MACHINE_TYPES[i];return m.level*d.revenue*multiplier(m.level)*profitFactor(i)*globalFactor('profit')*patentMultiplier()*patentTechFactor('profit');}
-function unitCost(i, level){return Math.ceil(MACHINE_TYPES[i].cost * (i===0?1:3) * Math.pow(1.20,level)*patentTechFactor('machineCost'));}
+function unitCost(i, level){return Math.ceil(MACHINE_TYPES[i].cost * (i===0?1:2.4) * Math.pow(1.185,level)*patentTechFactor('machineCost'));}
 function purchaseQuote(i,requested){
   const current=game.machines[i].level;
   const nextMilestone=MILESTONES.find(n=>n>current);
@@ -297,7 +297,7 @@ function start(i){
   if(!m.level||m.running||m.manager)return;
   m.running=true;m.progress=0;save();renderAll();
 }
-function managerPrice(i){return Math.max(1,Math.ceil(MACHINE_TYPES[i].managerCost*3*patentTechFactor('managerCost')));}
+function managerPrice(i){return Math.max(1,Math.ceil(MACHINE_TYPES[i].managerCost*2.4*patentTechFactor('managerCost')));}
 function hire(i){
   const m=game.machines[i],d=MACHINE_TYPES[i];
   if(!m.level||m.manager||game.balance<managerPrice(i)){notify('Deze manager kun je nog niet aannemen.');return;}
@@ -350,7 +350,7 @@ function milestoneProgress(level){
 
 function prestige(){
   const reward=pendingPatents();
-  if(reward<1){notify('Verdien eerst minstens € 100 m in deze speelronde.');return;}
+  if(reward<1){notify('Verdien eerst minstens € 30 m in deze speelronde.');return;}
   const message=`Opnieuw beginnen voor ${compact(reward)} patent${reward===1?'':'en'}?\n\nJe verliest al je geld, machines, managers en normale upgrades. Je patenten en patentupgrades blijven bewaard.`;
   if(!confirm(message))return;
   const previous=game;
@@ -466,7 +466,7 @@ function renderDynamic(){
   $('patentRunEarned').textContent=money(game.runEarned);
   $('patentPrestiges').textContent=compact(game.prestigeCount);
   $('prestigeButton').disabled=pendingPatents()<1;
-  $('patentProgress').style.width=Math.min(100,(game.runEarned-PATENT_EUROS*pendingPatents()**2)/(PATENT_EUROS*(2*pendingPatents()+1))*100)+'%';
+  $('patentProgress').style.width=Math.max(0,Math.min(100,100*(game.runEarned-PATENT_EUROS*pendingPatents()**(1/0.65))/(PATENT_EUROS*((pendingPatents()+1)**(1/0.65)-pendingPatents()**(1/0.65)))))+'%';
   $('statSpent').textContent=money(game.spent);
   $('statCycles').textContent=compact(game.cycles);
   $('statRate').textContent=money(incomeRate())+' / sec';
