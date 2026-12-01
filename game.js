@@ -329,7 +329,8 @@ function setupEvents(){
     activeTab=b.dataset.tab;
     document.querySelectorAll('[data-tab]').forEach(el=>{
       const selected=el.dataset.tab===activeTab;
-      el.classList.toggle('active',selected);el.setAttribute('aria-selected',String(selected));
+      el.classList.toggle('active',selected);
+      el.setAttribute(el.id==='tabStats'?'aria-expanded':'aria-selected',String(selected));
     });
     for(const tab of ['Machines','Managers','Upgrades','Patents','Stats']) $('panel'+tab).hidden=tab.toLowerCase()!==activeTab;
     renderAll();
