@@ -26,45 +26,108 @@ const SPEED_STEPS = [.8, .75, .6, .5]; // 20%, 25%, 40%, 50% shorter per upgrade
 const GLOBAL_PROFIT_STEPS = PROFIT_STEPS;
 const GLOBAL_SPEED_STEPS = [.8, .75, .6, .5];
 const MAX_GLOBAL_UPGRADES = 16;
-function globalFactor(type){
-  const steps=type==='profit'?GLOBAL_PROFIT_STEPS:GLOBAL_SPEED_STEPS;
-  const count=game.globalUpgrades[type];
-  let factor=1;
-  for(let i=0;i<count;i++)factor*=steps[i%steps.length];
-  return factor;
+// A single price-sorted catalog. Legacy counters retain their original bonuses.
+const UPGRADE_CATALOG = (() => {
+  const items=[];
+  for(let round=0;round<20;round++){
+    const scale=20**round;
+    for(let i=0;i<MACHINE_TYPES.length;i++){
+      const d=MACHINE_TYPES[i];
+      const step=round===0?2:PROFIT_STEPS[(round*3+i)%PROFIT_STEPS.length];
+      items.push({id:`m${i}-profit-${round}`,i,type:'profit',round,step,cost:Math.ceil(d.cost*12*scale)});
+      items.push({id:`m${i}-speed-${round}`,i,type:'speed',round,step:SPEED_STEPS[round%SPEED_STEPS.length],cost:Math.ceil(d.cost*180*scale)});
+    }
+    items.push({id:`all-profit-${round}`,i:null,type:'profit',round,step:round%10===9?10:round%5===4?4:2,cost:Math.ceil(5000*scale)});
+    items.push({id:`all-speed-${round}`,i:null,type:'speed',round,step:GLOBAL_SPEED_STEPS[round%GLOBAL_SPEED_STEPS.length],cost:Math.ceil(12000*scale)});
+  }
+  items.sort((a,b)=>a.cost-b.cost);
+  for(let i=0;i<items.length;i++){
+    if(i && items[i].cost<=items[i-1].cost)items[i].cost=Math.ceil(items[i-1].cost*1.01);
+    items[i].number=i+1;
+  }
+  return items;
+})();
+const UPGRADE_BY_ID=new Map(UPGRADE_CATALOG.map(u=>[u.id,u]));
+function legacyBought(u){
+  return u.round < (u.i===null?game.globalUpgrades[u.type]:game.machines[u.i][u.type+'Upgrades']);
 }
-function globalUpgradeCost(type){
-  const count=game.globalUpgrades[type];
-  const start=type==='profit'?2500:4000;
-  return Math.ceil(start*Math.pow(type==='profit'?6:7,count));
-}
-function profitFactor(i) {
+function isBought(u){return legacyBought(u)||game.catalogPurchased.includes(u.id);}
+function catalogFactor(i,type){
   let f=1;
-  for(let n=0;n<game.machines[i].profitUpgrades;n++) f*=PROFIT_STEPS[n%PROFIT_STEPS.length];
+  for(const id of game.catalogPurchased){const u=UPGRADE_BY_ID.get(id);if(u&&u.i===i&&u.type===type&&!legacyBought(u))f*=u.step;}
   return f;
 }
-function duration(i) {
-  const m=game.machines[i];
+function globalFactor(type){
+  const steps=type==='profit'?GLOBAL_PROFIT_STEPS:GLOBAL_SPEED_STEPS;
   let factor=1;
-  for(let n=0;n<m.speedUpgrades;n++) factor*=SPEED_STEPS[n%SPEED_STEPS.length];
-  return Math.max(.25,MACHINE_TYPES[i].duration*factor*globalFactor('speed'));
+  for(let i=0;i<game.globalUpgrades[type];i++)factor*=steps[i%steps.length];
+  return factor*catalogFactor(null,type);
 }
-function upgradeCost(i,type){
-  const m=game.machines[i],n=type==='profit'?m.profitUpgrades:m.speedUpgrades;
-  const start=MACHINE_TYPES[i].cost * (type==='profit'?12:20);
-  return Math.ceil(start*Math.pow(type==='profit'?5:6,n));
+function profitFactor(i){
+  let f=1;
+  for(let n=0;n<game.machines[i].profitUpgrades;n++)f*=PROFIT_STEPS[n%PROFIT_STEPS.length];
+  return f*catalogFactor(i,'profit');
 }
+function duration(i){
+  let f=1;
+  for(let n=0;n<game.machines[i].speedUpgrades;n++)f*=SPEED_STEPS[n%SPEED_STEPS.length];
+  return Math.max(.25,MACHINE_TYPES[i].duration*f*catalogFactor(i,'speed')*globalFactor('speed')*patentTechFactor('speed'));
+}
+function useful(u){return u.type!=='speed'||(u.i===null?MACHINE_TYPES.some((_,i)=>duration(i)>.2500001):duration(u.i)>.2500001);}
+function canBuyUpgrade(u){return !isBought(u)&&useful(u)&&(u.i===null||game.machines[u.i].level>0)&&game.balance>=u.cost;}
 
 const now = () => Date.now();
 const $ = id => document.getElementById(id);
 const money = n => `€ ${compact(n)}`;
 function compact(n) {
   if (!Number.isFinite(n)) return '∞';
-  if (Math.abs(n) < 1000) return Math.floor(n).toLocaleString('nl-NL');
-  const marks = [['Qa',1e15],['T',1e12],['B',1e9],['M',1e6],['K',1e3]];
-  const mark = marks.find(([,factor]) => n >= factor);
-  if (!mark) return n.toFixed(0);
-  return (n / mark[1]).toLocaleString('nl-NL',{maximumFractionDigits:2}) + ' ' + mark[0];
+  if (Math.abs(n)<1000) return Math.floor(n).toLocaleString('nl-NL');
+  let tier=Math.floor(Math.log10(Math.abs(n))/3);
+  while(Math.abs(n)<10**(tier*3))tier--;
+  let value=n/10**(tier*3);
+  if(Math.abs(Math.round(value*100)/100)>=1000){tier++;value/=1000;}
+  const suffix=['','k','m','b','t'][tier] ?? String.fromCharCode(97+(tier-5)%26).repeat(2+Math.floor((tier-5)/26));
+  return value.toLocaleString('nl-NL',{maximumFractionDigits:2})+' '+suffix;
+}
+const PATENT_SHOP = [
+ {id:'profit2',icon:'💰',name:'Industriële innovatie',description:'Alle machines ×2 winst',cost:1000,profit:2},
+ {id:'speed2',icon:'⚡',name:'Turbo-aandrijving',description:'Alle machines ×2 productiesnelheid',cost:5000,speed:.5},
+ {id:'capital',icon:'🏦',name:'Startkapitaal',description:'Begin iedere volgende prestige met € 10.000 extra',cost:25000,capital:10000},
+ {id:'offline',icon:'🌙',name:'Nachtploeg',description:'+16 uur offline productie',cost:100000,offline:16},
+ {id:'profit4',icon:'🏭',name:'Massaproductie',description:'Alle machines ×4 winst',cost:500000,profit:4},
+ {id:'speed4',icon:'🚀',name:'Supersnelle productie',description:'Alle machines ×4 productiesnelheid',cost:2000000,speed:.25},
+ {id:'profit10',icon:'💎',name:'Industrieel monopolie',description:'Alle machines ×10 winst',cost:10000000,profit:10},
+ {id:'capital2',icon:'🏦',name:'Investeringsfonds',description:'Begin iedere volgende prestige met € 1 miljoen extra',cost:50000000,capital:1000000},
+ {id:'profit20',icon:'👑',name:'Wereldimperium',description:'Alle machines ×20 winst',cost:250000000,profit:20}
+];
+// Further permanent technologies, each priced above the previous one.
+const EXTRA_PATENT_ROUNDS=8;
+for(let r=0;r<EXTRA_PATENT_ROUNDS;r++){
+  const base=1e9*100**r;
+  const boost=r%4===3?10:r%4===2?4:2;
+  PATENT_SHOP.push(
+    {id:`tech-${r}-profit`,icon:'🏭',name:`Productieonderzoek ${r+1}`,description:`Alle machines ×${boost} winst`,cost:base,profit:boost},
+    {id:`tech-${r}-cost`,icon:'🔧',name:`Efficiënte inkoop ${r+1}`,description:'Alle machines 20% goedkoper',cost:base*2,machineCost:.8},
+    {id:`tech-${r}-manager`,icon:'👔',name:`Managementacademie ${r+1}`,description:'Managers 30% goedkoper',cost:base*4,managerCost:.7},
+    {id:`tech-${r}-capital`,icon:'🏦',name:`Kapitaalfonds ${r+1}`,description:`+${money(1e9*100**r)} startkapitaal bij prestige`,cost:base*8,capital:1e9*100**r},
+    {id:`tech-${r}-offline`,icon:'🌙',name:`Nachtindustrie ${r+1}`,description:'+12 uur offline productie',cost:base*16,offline:12},
+    {id:`tech-${r}-global`,icon:'💎',name:`Industrieel tijdperk ${r+1}`,description:`Alle machines ×${r%2?10:4} winst`,cost:base*40,profit:r%2?10:4}
+  );
+}
+function patentTechFactor(type){return PATENT_SHOP.reduce((f,u)=>f*(game.patentTech.includes(u.id)?(u[type]??1):1),1);}
+function patentTechSum(type){return PATENT_SHOP.reduce((s,u)=>s+(game.patentTech.includes(u.id)?(u[type]??0):0),0);}
+function offlineCap(){return OFFLINE_CAP_SECONDS+patentTechSum('offline')*3600;}
+function buyPatentTech(id){
+ const u=PATENT_SHOP.find(u=>u.id===id);
+ if(!u||game.patentTech.includes(id)||game.patentsAvailable<u.cost)return;
+ game.patentsAvailable-=u.cost;game.patentTech.push(id);save();renderAll();notify(u.name+' permanent ontgrendeld!');
+}
+function renderPatentShop(){
+ const remaining=PATENT_SHOP.filter(u=>!game.patentTech.includes(u.id));
+ $('patentShop').innerHTML=`<p class="panel-hint">${PATENT_SHOP.length-remaining.length} / ${PATENT_SHOP.length} gekocht</p>`+remaining.map(u=>{
+ const owned=game.patentTech.includes(u.id);
+ return `<article class="catalog-card patent-tech ${owned?'tech-owned':''}"><span class="special-icon">${u.icon}</span><div class="catalog-info"><small>${u.name}</small><h3>${u.description}</h3><span>Permanent · ${compact(u.cost)} patenten</span></div><button class="upgrade-btn" type="button" data-patent-tech="${u.id}" ${owned||game.patentsAvailable<u.cost?'disabled':''}>${owned?'✓ Gekocht':compact(u.cost)+' 📜'}</button></article>`;
+ }).join('') || '<p>Alle technologieën gekocht!</p>';
 }
 function defaultSave() {
   return {
@@ -76,8 +139,10 @@ function defaultSave() {
     patentsTotal: 0,
     patentsAvailable: 0,
     patentValueUpgrades: 0,
+    patentTech:[],
     prestigeCount: 0,
     globalUpgrades:{profit:0,speed:0},
+    catalogPurchased:[],
     machines: MACHINE_TYPES.map((_, i) => ({ level:i===0?1:0, manager:false, running:false, progress:0, profitUpgrades:0, speedUpgrades:0 })),
     updatedAt: now()
   };
@@ -108,6 +173,8 @@ function readSave() {
       profitUpgrades:Number.isSafeInteger(machine.profitUpgrades)&&machine.profitUpgrades>=0?Math.min(100,machine.profitUpgrades):0,
       speedUpgrades:Number.isSafeInteger(machine.speedUpgrades)&&machine.speedUpgrades>=0?Math.min(100,machine.speedUpgrades):0
     }));
+    clean.catalogPurchased=Array.isArray(saved.catalogPurchased)?[...new Set(saved.catalogPurchased.filter(id=>UPGRADE_BY_ID.has(id)))]:[];
+    clean.patentTech=Array.isArray(saved.patentTech)?[...new Set(saved.patentTech.filter(id=>PATENT_SHOP.some(u=>u.id===id)))]:[];
     clean.updatedAt=Number.isFinite(saved.updatedAt) ? Math.min(saved.updatedAt,now()):now();
     return clean;
   } catch {return defaultSave();}
@@ -126,9 +193,9 @@ function multiplier(level) { return 2**MILESTONES.filter(n=>level>=n).length; }
 function patentPercentage(){return 2+game.patentValueUpgrades;}
 function patentMultiplier(){return 1+game.patentsTotal*patentPercentage()/100;}
 function pendingPatents(){return Math.floor(game.runEarned/PATENT_EUROS);}
-function patentUpgradeCost(){return Math.ceil(10*Math.pow(2.5,game.patentValueUpgrades));}
-function payout(i){const m=game.machines[i],d=MACHINE_TYPES[i];return m.level*d.revenue*multiplier(m.level)*profitFactor(i)*globalFactor('profit')*patentMultiplier();}
-function unitCost(i, level){return Math.ceil(MACHINE_TYPES[i].cost * Math.pow(1.16,level));}
+function patentUpgradeCost(){return Math.ceil(500*Math.pow(4,game.patentValueUpgrades));}
+function payout(i){const m=game.machines[i],d=MACHINE_TYPES[i];return m.level*d.revenue*multiplier(m.level)*profitFactor(i)*globalFactor('profit')*patentMultiplier()*patentTechFactor('profit');}
+function unitCost(i, level){return Math.ceil(MACHINE_TYPES[i].cost * Math.pow(1.16,level)*patentTechFactor('machineCost'));}
 function purchaseQuote(i,requested){
   const current=game.machines[i].level;
   const nextMilestone=MILESTONES.find(n=>n>current);
@@ -184,13 +251,13 @@ function showOffline(amount,seconds){
   $('offlineAmount').textContent=`+ ${money(amount)}`;
   const h=Math.floor(seconds/3600),min=Math.floor(seconds%3600/60);
   $('offlineDuration').textContent=`${h?h+' uur en ':''}${min} minuten afwezig`;
-  $('offlineLimitNote').textContent=seconds>=OFFLINE_CAP_SECONDS?'Maximaal 8 uur offline opbrengst berekend':'100% opbrengst · maximaal 8 uur';
+  $('offlineLimitNote').textContent=seconds>=offlineCap()?`Maximaal ${offlineCap()/3600} uur offline opbrengst berekend`:`100% opbrengst · maximaal ${offlineCap()/3600} uur`;
   $('offlineModal').hidden=false;
   $('collectButton').focus();
 }
 function offlineCatchup(){
   const elapsed=Math.max(0,(now()-game.updatedAt)/1000);
-  const allowed=Math.min(elapsed,OFFLINE_CAP_SECONDS);
+  const allowed=Math.min(elapsed,offlineCap());
   const earned=updateProduction(allowed,true);
   game.updatedAt=now();lastTick=now();
   save();
@@ -202,7 +269,7 @@ function tick(){
   let delta=Math.max(0,(current-lastTick)/1000);
   lastTick=current;
   // Browsers may throttle timers. A time jump counts as offline time for managed machines.
-  if(delta>8){const earned=updateProduction(Math.min(delta,OFFLINE_CAP_SECONDS),true);if(earned>0)showOffline(earned,delta);}
+  if(delta>8){const earned=updateProduction(Math.min(delta,offlineCap()),true);if(earned>0)showOffline(earned,delta);}
   else updateProduction(delta,false);
   if(current-lastRender>120){renderDynamic();lastRender=current;}
   if(current-lastSave>2000)save();
@@ -218,35 +285,20 @@ function start(i){
   if(!m.level||m.running||m.manager)return;
   m.running=true;m.progress=0;save();renderAll();
 }
+function managerPrice(i){return Math.max(1,Math.ceil(MACHINE_TYPES[i].managerCost*patentTechFactor('managerCost')));}
 function hire(i){
   const m=game.machines[i],d=MACHINE_TYPES[i];
-  if(!m.level||m.manager||game.balance<d.managerCost){notify('Deze manager kun je nog niet aannemen.');return;}
-  game.balance-=d.managerCost;game.spent+=d.managerCost;m.manager=true;m.running=true;
+  if(!m.level||m.manager||game.balance<managerPrice(i)){notify('Deze manager kun je nog niet aannemen.');return;}
+  game.balance-=managerPrice(i);game.spent+=managerPrice(i);m.manager=true;m.running=true;
   save();renderAll();notify(`${d.managerName} is aangenomen!`);
 }
-function buySpecialUpgrade(i,type){
-  if(!['profit','speed'].includes(type)||!Number.isInteger(i)||i<0||i>=MACHINE_TYPES.length)return;
-  const m=game.machines[i];
-  const count=type==='profit'?m.profitUpgrades:m.speedUpgrades;
-  if(!m.level||count>=100||(type==='speed'&&duration(i)<=.2500001))return;
-  const cost=upgradeCost(i,type);
-  if(!Number.isFinite(cost)||game.balance<cost){notify('Niet genoeg geld voor deze upgrade.');return;}
-  game.balance-=cost;game.spent+=cost;
-  if(type==='profit')m.profitUpgrades++;
-  else m.speedUpgrades++;
-  save();renderAll();
-  notify(`${MACHINE_TYPES[i].name}: ${type==='profit'?'winst verhoogd':'productietijd verkort'}!`);
+function buyCatalogUpgrade(id){
+  const u=UPGRADE_BY_ID.get(id);
+  if(!u||!canBuyUpgrade(u))return;
+  game.balance-=u.cost;game.spent+=u.cost;game.catalogPurchased.push(id);
+  save();renderAll();notify(`${u.i===null?'Alle machines':MACHINE_TYPES[u.i].name}: upgrade gekocht!`);
 }
-function buyGlobalUpgrade(type){
-  if(!['profit','speed'].includes(type))return;
-  const count=game.globalUpgrades[type];
-  if(count>=MAX_GLOBAL_UPGRADES||(type==='speed'&&MACHINE_TYPES.every((_,i)=>duration(i)<=.2500001))){notify('Deze globale upgrade is maximaal.');return;}
-  const cost=globalUpgradeCost(type);
-  if(!Number.isFinite(cost)||game.balance<cost){notify('Niet genoeg geld voor de globale upgrade.');return;}
-  game.balance-=cost;game.spent+=cost;game.globalUpgrades[type]++;
-  save();renderAll();
-  notify(type==='profit'?'Alle machines verdienen nu meer!':'Alle machines produceren nu sneller!');
-}
+
 function prestige(){
   const reward=pendingPatents();
   if(reward<1){notify('Verdien eerst minstens € 1 miljoen in deze speelronde.');return;}
@@ -257,10 +309,12 @@ function prestige(){
   game.patentsTotal=previous.patentsTotal+reward;
   game.patentsAvailable=previous.patentsAvailable+reward;
   game.patentValueUpgrades=previous.patentValueUpgrades;
+  game.patentTech=[...previous.patentTech];
+  game.balance+=patentTechSum('capital');
   game.prestigeCount=previous.prestigeCount+1;
   lastTick=now();
   save();renderAll();
-  notify(`+${compact(reward)} patenten! Je nieuwe winstbonus is ×${patentMultiplier().toLocaleString('nl-NL',{maximumFractionDigits:2})}.`);
+  notify(`+${compact(reward)} patenten! Je nieuwe winstbonus is ×${compact(patentMultiplier())}.`);
 }
 function upgradePatents(){
   const price=patentUpgradeCost();
@@ -279,6 +333,7 @@ function setupEvents(){
     });
     for(const tab of ['Machines','Managers','Upgrades','Patents','Stats']) $('panel'+tab).hidden=tab.toLowerCase()!==activeTab;
     renderAll();
+    window.scrollTo(0,0);
   }));
   document.querySelectorAll('[data-buy]').forEach(b=>b.addEventListener('click',()=>{
     buyMode=b.dataset.buy;
@@ -295,13 +350,14 @@ function setupEvents(){
     const b=event.target.closest('button[data-hire]');if(b)hire(Number(b.dataset.hire));
   });
   $('upgrades').addEventListener('click',event=>{
-    const button=event.target.closest('button[data-upgrade]');
-    if(button)buySpecialUpgrade(Number(button.dataset.index),button.dataset.upgrade);
-    const globalButton=event.target.closest('button[data-global-upgrade]');
-    if(globalButton)buyGlobalUpgrade(globalButton.dataset.globalUpgrade);
+    const button=event.target.closest('button[data-catalog]');
+    if(button)buyCatalogUpgrade(button.dataset.catalog);
+    if(event.target.closest('button[data-more-upgrades]')){upgradeLimit+=40;renderUpgrades();}
+
   });
   $('prestigeButton').addEventListener('click',prestige);
   $('patentUpgradeButton').addEventListener('click',upgradePatents);
+  $('patentShop').addEventListener('click',event=>{const b=event.target.closest('button[data-patent-tech]');if(b)buyPatentTech(b.dataset.patentTech);});
   $('collectButton').addEventListener('click',()=>{$('offlineModal').hidden=true;});
   $('resetButton').addEventListener('click',()=>{
     if(!confirm('ALLES verwijderen, ook je patenten en prestige-upgrades? Dit is definitief.'))return;
@@ -309,7 +365,7 @@ function setupEvents(){
   });
   document.addEventListener('visibilitychange',()=>{
     if(document.hidden){save();hiddenSince=now();}
-    else{const elapsed=Math.max(0,(now()-game.updatedAt)/1000);const earned=updateProduction(Math.min(elapsed,OFFLINE_CAP_SECONDS),true);lastTick=now();save();renderAll();showOffline(earned,elapsed);hiddenSince=null;}
+    else{const elapsed=Math.max(0,(now()-game.updatedAt)/1000);const earned=updateProduction(Math.min(elapsed,offlineCap()),true);lastTick=now();save();renderAll();showOffline(earned,elapsed);hiddenSince=null;}
   });
   window.addEventListener('pagehide',save);
 }
@@ -331,58 +387,39 @@ function renderMachines(){
     </article>`;
   }).join('');
 }
-function renderGlobalUpgrades(){
-  const profitCount=game.globalUpgrades.profit;
-  const speedCount=game.globalUpgrades.speed;
-  const profitMax=profitCount>=MAX_GLOBAL_UPGRADES;
-  const speedMax=speedCount>=MAX_GLOBAL_UPGRADES||MACHINE_TYPES.every((_,i)=>duration(i)<=.2500001);
-  const nextProfit=GLOBAL_PROFIT_STEPS[profitCount%GLOBAL_PROFIT_STEPS.length];
-  const nextSpeed=GLOBAL_SPEED_STEPS[speedCount%GLOBAL_SPEED_STEPS.length];
-  const profitCost=globalUpgradeCost('profit'),speedCost=globalUpgradeCost('speed');
-  const bonus=globalFactor('profit');
-  const speedPercent=Math.round((1-globalFactor('speed'))*100);
-  return `<section class="global-section" aria-label="Globale upgrades">
-    <div class="global-heading"><span class="global-mark" aria-hidden="true">🌍</span><div><h3>Globale upgrades</h3><p>Deze bonussen gelden voor <strong>alle 10 machines</strong>, ook met managers en offline.</p></div></div>
-    <div class="special-options">
-      <div class="special-option"><div><span class="special-label">💰 Wereldwijde winst · niveau ${profitCount}</span><strong>${profitMax?'MAX bereikt':`×${nextProfit} op alle inkomsten`}</strong><small>Huidige totale globale winstbonus: ×${compact(bonus)}. De volgende bonus stapelt hier bovenop.</small></div><button type="button" data-global-upgrade="profit" ${profitMax||game.balance<profitCost?'disabled':''}>${profitMax?'MAX':money(profitCost)}</button></div>
-      <div class="special-option"><div><span class="special-label">⚡ Wereldwijde snelheid · niveau ${speedCount}</span><strong>${speedMax?'MAX bereikt':`${Math.round((1-nextSpeed)*100)}% kortere tijd`}</strong><small>Huidige globale tijdsverkorting: ${speedPercent}%. Geldt voor iedere machine (minimaal 0,25 sec per cyclus).</small></div><button type="button" data-global-upgrade="speed" ${speedMax||game.balance<speedCost?'disabled':''}>${speedMax?'MAX':money(speedCost)}</button></div>
-    </div>
-  </section><div class="local-upgrade-heading"><h3>Upgrades per machine</h3><p>Deze gelden alleen voor de gekozen machine.</p></div>`;
-}
+let upgradeLimit=40;
 function renderUpgrades(){
-  $('upgrades').innerHTML=renderGlobalUpgrades()+MACHINE_TYPES.map((d,i)=>{
-    const m=game.machines[i];
-    const profitStep=PROFIT_STEPS[m.profitUpgrades%PROFIT_STEPS.length];
-    const speedStep=SPEED_STEPS[m.speedUpgrades%SPEED_STEPS.length];
-    const profitPrice=upgradeCost(i,'profit');
-    const speedPrice=upgradeCost(i,'speed');
-    const speedSeconds=duration(i);
-    const profitMax=m.profitUpgrades>=100,speedMax=m.speedUpgrades>=100||speedSeconds<=.2500001;
-    return `<article class="special-card">
-      <div class="special-heading"><span class="special-icon">${d.icon}</span><div><h3>${d.name}</h3><small>Level ${compact(m.level)} · ${money(payout(i))} per cyclus · ${speedSeconds.toLocaleString('nl-NL',{maximumFractionDigits:2})} sec</small></div></div>
-      <div class="special-options">
-        <div class="special-option"><div><span class="special-label">💰 Winstupgrade ${m.profitUpgrades+1}</span><strong>${profitMax?'Maximum bereikt':`×${profitStep} winst`}</strong><small>Huidige winstbonus: ×${compact(profitFactor(i))}</small></div><button type="button" data-upgrade="profit" data-index="${i}" ${!m.level||game.balance<profitPrice||profitMax?'disabled':''}>${profitMax?'MAX':money(profitPrice)}</button></div>
-        <div class="special-option"><div><span class="special-label">⚡ Snelheidsupgrade ${m.speedUpgrades+1}</span><strong>${speedMax?'Maximum bereikt':`${Math.round((1-speedStep)*100)}% sneller`}</strong><small>Productietijd: ${speedSeconds.toLocaleString('nl-NL',{maximumFractionDigits:2})} sec → ${Math.max(.25,speedSeconds*speedStep).toLocaleString('nl-NL',{maximumFractionDigits:2})} sec</small></div><button type="button" data-upgrade="speed" data-index="${i}" ${!m.level||game.balance<speedPrice||speedMax?'disabled':''}>${speedMax?'MAX':money(speedPrice)}</button></div>
-      </div>
-      ${!m.level?'<p class="special-locked">🔒 Koop eerst minstens één machine van dit type.</p>':''}
-    </article>`;
-  }).join('');
+  const remaining=UPGRADE_CATALOG.filter(u=>!isBought(u)&&useful(u));
+  const purchased=UPGRADE_CATALOG.filter(isBought).length;
+  $('upgrades').innerHTML=`<div class="catalog-summary">${purchased} / ${UPGRADE_CATALOG.length} upgrades gekocht · van goedkoop naar duur</div>`+remaining.slice(0,upgradeLimit).map(u=>{
+    const global=u.i===null,d=global?null:MACHINE_TYPES[u.i];
+    const locked=!global&&!game.machines[u.i].level;
+    const title=u.type==='profit'?`×${u.step} winst`:`${Math.round((1-u.step)*100)}% kortere productietijd`;
+    return `<article class="catalog-card ${global?'catalog-global':''}"><span class="special-icon">${global?'🌍':d.icon}</span><div class="catalog-info"><small>#${u.number} · ${global?'Alle machines':d.name}</small><h3>${title}</h3><span>${locked?'🔒 Koop eerst deze machine':global?'Bonus voor alle machines':'Permanente bonus in deze ronde'}</span></div><button class="upgrade-btn" type="button" data-catalog="${u.id}" ${canBuyUpgrade(u)?'':'disabled'}>${money(u.cost)}</button></article>`;
+  }).join('')+(remaining.length>upgradeLimit?'<button class="primary-button" data-more-upgrades type="button">Toon meer upgrades</button>':'');
 }
+function refreshUpgradeButtons(){
+  $('upgrades').querySelectorAll('[data-catalog]').forEach(b=>{const u=UPGRADE_BY_ID.get(b.dataset.catalog);b.disabled=!canBuyUpgrade(u);});
+}
+
 function renderManagers(){
   $('managers').innerHTML=MACHINE_TYPES.map((d,i)=>{
     const m=game.machines[i];
-    return `<article class="manager-card"><div class="manager-avatar" aria-hidden="true">👷</div><div class="manager-info"><h3>${d.managerName}</h3><p>Automatiseert de ${d.name.toLowerCase()}. ${m.manager?'Verdient ook offline geld.':'Start iedere cyclus automatisch opnieuw.'}</p></div><button data-hire="${i}" type="button" class="manager-buy ${m.manager?'hired':''}" ${m.manager||m.level===0||game.balance<d.managerCost?'disabled':''}>${m.manager?'✓ AANGENOMEN':money(d.managerCost)}</button></article>`;
+    return `<article class="manager-card"><div class="manager-avatar" aria-hidden="true">👷</div><div class="manager-info"><h3>${d.managerName}</h3><p>Automatiseert de ${d.name.toLowerCase()}. ${m.manager?'Verdient ook offline geld.':'Start iedere cyclus automatisch opnieuw.'}</p></div><button data-hire="${i}" type="button" class="manager-buy ${m.manager?'hired':''}" ${m.manager||m.level===0||game.balance<managerPrice(i)?'disabled':''}>${m.manager?'✓ AANGENOMEN':money(managerPrice(i))}</button></article>`;
   }).join('');
 }
 function renderDynamic(){
+  $('offlineCap').textContent=(offlineCap()/3600)+' uur';
   $('cash').textContent=money(game.balance);
+  $('stickyCash').textContent=money(game.balance);
+  $('stickyIncome').textContent=money(incomeRate())+' / sec';
   $('income').textContent=`${money(incomeRate())} / seconde automatisch`;
   $('ownedCount').textContent=compact(game.machines.reduce((a,m)=>a+m.level,0));
   $('managerCount').textContent=`${game.machines.filter(m=>m.manager).length} / ${MACHINE_TYPES.length}`;
   $('statEarned').textContent=money(game.earned);
   $('patentCount').textContent=compact(game.patentsTotal);
   $('patentAvailable').textContent=compact(game.patentsAvailable);
-  $('patentBonus').textContent='+'+((patentMultiplier()-1)*100).toLocaleString('nl-NL',{maximumFractionDigits:2})+'%';
+  $('patentBonus').textContent='+'+compact((patentMultiplier()-1)*100)+'%';
   $('patentPer').textContent='+'+patentPercentage()+'%';
   $('patentPending').textContent=compact(pendingPatents());
   $('patentRunEarned').textContent=money(game.runEarned);
@@ -403,11 +440,11 @@ function renderDynamic(){
     // Costs / affordance are refreshed at a lower cadence, avoiding DOM churn each frame.
     if(now()-lastMachineRender>600){renderMachines();lastMachineRender=now();}
   }
-  if(activeTab==='upgrades' && now()-lastUpgradeRender>900){renderUpgrades();lastUpgradeRender=now();}
+  if(activeTab==='upgrades' && now()-lastUpgradeRender>900){refreshUpgradeButtons();lastUpgradeRender=now();}
   if(activeTab==='managers' && now()-lastManagerRender>900){renderManagers();lastManagerRender=now();}
 }
 let lastMachineRender=0,lastManagerRender=0,lastUpgradeRender=0;
-function renderAll(){renderMachines();renderManagers();renderUpgrades();renderDynamic();lastMachineRender=now();lastManagerRender=now();lastUpgradeRender=now();}
+function renderAll(){renderPatentShop();renderMachines();renderManagers();renderUpgrades();renderDynamic();lastMachineRender=now();lastManagerRender=now();lastUpgradeRender=now();}
 setupEvents();
 offlineCatchup();
 renderAll();
