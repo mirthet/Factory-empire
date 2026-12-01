@@ -411,10 +411,8 @@ function renderManagers(){
 }
 function renderDynamic(){
   $('offlineCap').textContent=(offlineCap()/3600)+' uur';
-  $('cash').textContent=money(game.balance);
   $('stickyCash').textContent=money(game.balance);
   $('stickyIncome').textContent=money(incomeRate())+' / sec';
-  $('income').textContent=`${money(incomeRate())} / seconde automatisch`;
   $('ownedCount').textContent=compact(game.machines.reduce((a,m)=>a+m.level,0));
   $('managerCount').textContent=`${game.machines.filter(m=>m.manager).length} / ${MACHINE_TYPES.length}`;
   $('statEarned').textContent=money(game.earned);
