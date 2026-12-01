@@ -59,3 +59,6 @@
 .settings-button.active{background:#ffcc64;color:#14203a}
 .settings-subheading{font:800 19px 'Outfit',sans-serif;margin:20px 0 12px}
 @media(max-width:600px){.topbar .brand{min-width:0;gap:6px}.topbar .brand strong{font-size:12px;line-height:1.15}.topbar .brand-mark{flex-shrink:0}.sticky-balance{flex:1}.sticky-balance small{font-size:10px}.settings-button{flex-basis:32px;width:32px;height:32px;font-size:20px}}
+
+/* V11: direct gameplay, no introductory banner */
+.main{padding-top:12px}.compact-buy{margin-bottom:10px;justify-content:flex-end}.compact-buy .buy-mode{width:100%;max-width:360px}.compact-buy .buy-mode button{flex:1}.panel>.section-heading{margin-bottom:10px}.panel>.section-heading .eyebrow{display:none}@media(max-width:720px){.main{padding-top:8px}.compact-buy .buy-mode{max-width:none}}
