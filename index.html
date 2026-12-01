@@ -19,18 +19,7 @@
     </header>
 
     <main class="main">
-      <section class="hero" aria-label="Jouw fabriek">
-        <div class="hero-glow"></div>
-        <div class="hero-content">
-          <p class="eyebrow">JOUW INDUSTRIËLE IMPERIUM</p>
-          <h1>Van werkbank tot <em>wereldfabriek.</em></h1>
-          <p class="intro">Start elke machine zelf, koop upgrades en huur managers in om de productie automatisch te laten draaien.</p>
-          <div class="balance-box"><span>JOUW VERMOGEN</span><strong id="cash" aria-live="polite">€ 25</strong><small id="income">€ 0 / seconde automatisch</small></div>
-        </div>
-        <div class="hero-art" aria-hidden="true"><span class="art-orbit orbit-1"></span><span class="art-orbit orbit-2"></span><span class="art-factory">🏭</span><span class="spark s1">✦</span><span class="spark s2">✦</span><span class="spark s3">✦</span></div>
-      </section>
-
-      <section class="status-strip" aria-label="Statistieken">
+<section class="status-strip" aria-label="Statistieken">
         <div><span class="status-icon">🔧</span><span><small>Machines in bezit</small><strong id="ownedCount">1</strong></span></div>
         <div><span class="status-icon">👔</span><span><small>Actieve managers</small><strong id="managerCount">0 / 10</strong></span></div>
         <div><span class="status-icon">🌙</span><span><small>Offline limiet</small><strong id="offlineCap">8 uur</strong></span></div>
@@ -39,25 +28,22 @@
 
 
       <section id="panelMachines" class="panel" role="tabpanel" aria-labelledby="tabMachines">
-        <div class="section-heading"><div><p class="eyebrow">PRODUCTIEOVERZICHT</p><h2>Jouw machines</h2></div><div class="buy-mode" role="group" aria-label="Koophoeveelheid"><button class="selected" data-buy="1" type="button">x1</button><button data-buy="10" type="button">x10</button><button data-buy="next" type="button">NEXT</button><button data-buy="max" type="button">MAX</button></div></div>
+        <div class="section-heading compact-buy"><div class="buy-mode" role="group" aria-label="Koophoeveelheid"><button class="selected" data-buy="1" type="button">x1</button><button data-buy="10" type="button">x10</button><button data-buy="next" type="button">NEXT</button><button data-buy="max" type="button">MAX</button></div></div>
         <div id="machines" class="machine-list"></div>
       </section>
 
       <section id="panelManagers" class="panel" role="tabpanel" aria-labelledby="tabManagers" hidden>
-        <div class="section-heading"><div><p class="eyebrow">AUTOMATISEER JE FABRIEK</p><h2>Neem managers aan</h2></div></div>
-        <p class="panel-hint">Een manager start zijn machine na iedere productiecyclus automatisch opnieuw. Ook wanneer het spel gesloten is, blijft hij geld verdienen.</p>
+        
         <div id="managers" class="manager-list"></div>
       </section>
 
       <section id="panelUpgrades" class="panel" role="tabpanel" aria-labelledby="tabUpgrades" hidden>
-        <div class="section-heading"><div><p class="eyebrow">VERDIEN MEER, PRODUCEER SNELLER</p><h2>Speciale upgrades</h2></div></div>
-        <p class="panel-hint">Alle upgrades staan in één lijst, van goedkoop naar duur. Koop wat je kunt betalen. Winstbonussen stapelen; soms krijg je ×4, ×10 of een bonus voor alle machines. Gekochte upgrades verdwijnen uit de lijst.</p>
+        
         <div id="upgrades" class="upgrade-list"></div>
       </section>
 
       <section id="panelPatents" class="panel" role="tabpanel" aria-labelledby="tabPatents" hidden>
         <div class="section-heading"><div><p class="eyebrow">PRESTIGE EN PERMANENTE BONUSSEN</p><h2>Patenten</h2></div></div>
-        <p class="panel-hint">Verdien <b>1 patent per € 1 miljoen</b> die je in deze speelronde verdient. Met een prestige-reset begin je opnieuw en ontvang je al je opgebouwde patenten. Elk patent geeft standaard <b>+2% winst op alle machines</b>.</p>
         <div class="patent-grid">
           <div class="stat-card"><small>Patenten totaal verdiend</small><strong id="patentCount">0</strong></div>
           <div class="stat-card"><small>Beschikbaar om uit te geven</small><strong id="patentAvailable">0</strong></div>
@@ -83,6 +69,9 @@
         <div class="section-heading"><div><p class="eyebrow">BEHEER JE SPEL</p><h2>Instellingen</h2></div></div>
         <h3 class="settings-subheading">Statistieken</h3>
         <div class="stats-grid">
+          <div class="stat-card"><small>Machines in bezit</small><strong id="ownedCount">1</strong></div>
+          <div class="stat-card"><small>Actieve managers</small><strong id="managerCount">0 / 10</strong></div>
+          <div class="stat-card"><small>Offline limiet</small><strong id="offlineCap">8 uur</strong></div>
           <div class="stat-card"><small>Totaal verdiend</small><strong id="statEarned">€ 0</strong></div>
           <div class="stat-card"><small>Totaal uitgegeven</small><strong id="statSpent">€ 0</strong></div>
           <div class="stat-card"><small>Gestarte producties</small><strong id="statCycles">0</strong></div>
